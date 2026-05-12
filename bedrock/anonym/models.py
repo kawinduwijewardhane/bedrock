@@ -7,6 +7,7 @@ from uuid import uuid4
 from django.conf import settings
 from django.core.mail import EmailMessage
 from django.db import models
+from django.middleware.csrf import CsrfViewMiddleware
 from django.shortcuts import redirect
 from django.template.loader import render_to_string
 from django.utils.cache import add_never_cache_headers
@@ -322,6 +323,16 @@ class AnonymContactPage(AbstractBedrockCMSPage):
 
     def serve(self, request, *args, **kwargs):
         if request.method == "POST":
+            # Enforce CSRF protection regardless of whether CsrfViewMiddleware
+            # is in the global middleware stack. The web-facing deployment does
+            # not include CsrfViewMiddleware (it is only added when
+            # WAGTAIL_ENABLE_ADMIN=True), so we must check manually here.
+            csrf_middleware = CsrfViewMiddleware(lambda req: None)
+            csrf_middleware.process_request(request)
+            rejection = csrf_middleware.process_view(request, None, (), {})
+            if rejection is not None:
+                return rejection
+
             form_errors = self.validate_form_data(request.POST)
             if form_errors:
                 request.form_errors = form_errors
